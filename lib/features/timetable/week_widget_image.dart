@@ -35,7 +35,7 @@ final weekWidgetImageProvider = Provider<void>((Ref ref) {
   ({Size cell, DateTime day})? drawn;
   Timer? comingDays;
 
-  Future<void> render(Size cell, DateTime day) => _render(
+  Future<bool> render(Size cell, DateTime day) => _render(
         service: service,
         container: ref.container,
         grid: ref.read(dayGridProvider),
@@ -47,7 +47,10 @@ final weekWidgetImageProvider = Provider<void>((Ref ref) {
   Future<void> drawComingDays(Size cell, DateTime today) async {
     for (int i = 1; i < HomeWidgetPayload.daysAhead; i++) {
       if (!ref.mounted) return;
-      await render(cell, Dates.addDays(today, i));
+      if (!await render(cell, Dates.addDays(today, i))) {
+        drawn = null;
+        return;
+      }
     }
   }
 
@@ -62,29 +65,26 @@ final weekWidgetImageProvider = Provider<void>((Ref ref) {
     final DateTime today = Dates.today();
     if (onlyIfStale && drawn == (cell: cell, day: today)) return;
     drawn = (cell: cell, day: today);
-    await render(cell, today);
+    if (!await render(cell, today)) {
+      drawn = null;
+      return;
+    }
 
     // Six more renders on every mark would be felt, and the launcher needs
     // none of them before midnight, so they wait for the timetable to settle.
+    // A resume has no run of marks to wait out, and may be a short visit.
     comingDays?.cancel();
     comingDays = Timer(
-      _settleBeforeComingDays,
+      onlyIfStale ? Duration.zero : _settleBeforeComingDays,
       () => unawaited(drawComingDays(cell, today)),
     );
   }
 
   // A widget placed or resized while the app sat in the background reports
-  // its cell then, and a day can turn over meanwhile too. Anything else
-  // already redraws through the watches above. Leaving the app does not wait
-  // for the timer: the picture needs a view to render into.
+  // its cell then, and a day can turn over meanwhile too. A mark from the
+  // Today widget or a sync leaves its pictures owed until now.
   final AppLifecycleListener listener = AppLifecycleListener(
     onResume: () => unawaited(draw(onlyIfStale: true)),
-    onHide: () {
-      final ({Size cell, DateTime day})? last = drawn;
-      if (last == null || !(comingDays?.isActive ?? false)) return;
-      comingDays!.cancel();
-      unawaited(drawComingDays(last.cell, last.day));
-    },
   );
   ref.onDispose(() {
     comingDays?.cancel();
@@ -105,7 +105,7 @@ const Size _fallbackSize = Size(250, 290);
 /// tall cell so this bound is rarely the one that bites.
 const double _maxZoomOut = 2.2;
 
-Future<void> _render({
+Future<bool> _render({
   required HomeWidgetService service,
   required ProviderContainer container,
   required DayGrid grid,
@@ -122,7 +122,7 @@ Future<void> _render({
   final double zoom = _zoomOut(grid, cell.height);
   final Size size = cell * zoom;
 
-  await service.renderWeekImage(
+  return service.renderWeekImage(
     _WeekGridSnapshot(
       container: container,
       settings: settings,

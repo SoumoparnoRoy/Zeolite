@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:home_widget/home_widget.dart';
@@ -105,11 +104,14 @@ class HomeWidgetService {
   }
 
   /// Hands the launcher [picture], drawn offscreen at [size], as the week
-  /// widget's image for [day].
+  /// widget's image for [day]. False when the app isn't resumed, which leaves
+  /// the picture owed. One that fails isn't: it would fail at every resume.
   ///
-  /// Needs a real view to render into, so it only works while the app is in the
-  /// foreground — the background mark handler leaves the last image in place.
-  Future<void> renderWeekImage(
+  /// With no surface behind it, drawing takes the whole process down on phones
+  /// where Flutter uses OpenGL ES (flutter/flutter#197137, fixed in 3.50.3).
+  /// The app turns inactive a moment before the surface goes, which lets a
+  /// picture already being drawn finish.
+  Future<bool> renderWeekImage(
     Widget picture, {
     required DateTime day,
     required Size size,
@@ -117,7 +119,7 @@ class HomeWidgetService {
     // One at a time: each reads [weekImageDatesKey], adds its day and writes
     // it back, and two overlapping — a mark's redraw over the coming days
     // still drawing — could each write over the other's day.
-    final Future<void> next = _weekImages
+    final Future<bool> next = _weekImages
         .then((_) => _renderWeekImage(picture, day: day, size: size));
     _weekImages = next;
     return next;
@@ -125,14 +127,17 @@ class HomeWidgetService {
 
   static Future<void> _weekImages = Future<void>.value();
 
-  Future<void> _renderWeekImage(
+  Future<bool> _renderWeekImage(
     Widget picture, {
     required DateTime day,
     required Size size,
   }) async {
-    if (ui.PlatformDispatcher.instance.implicitView == null) return;
     try {
       await _forgetSingleWeekImage();
+      // Asked last: the app can leave while this waits its turn.
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return false;
+      }
       await HomeWidget.renderFlutterWidget(
         picture,
         key: weekImageKey(day),
@@ -157,6 +162,7 @@ class HomeWidgetService {
     } catch (error, stack) {
       reportError(error, stack, where: 'week widget image');
     }
+    return true;
   }
 
   /// "WIDTHxHEIGHT" in dp, or null before the widget has ever drawn. Capped

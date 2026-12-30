@@ -44,6 +44,11 @@ class ImportTimetableScreen extends ConsumerStatefulWidget {
 class _ImportTimetableScreenState extends ConsumerState<ImportTimetableScreen> {
   final TextEditingController _controller = TextEditingController();
   bool _saving = false;
+
+  /// The timetable as it stood when Add was tapped. The classes land before
+  /// this screen closes, and checked against them the sheet clashes with
+  /// itself.
+  TimetableData? _addingTo;
   bool _reading = false;
 
   /// Off unless asked for: most timetables count every class once, and turning
@@ -166,7 +171,10 @@ class _ImportTimetableScreenState extends ConsumerState<ImportTimetableScreen> {
     // The button scales out over a few frames and takes taps until it's gone.
     // A second run would write everything again and pop past this route.
     if (_saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _addingTo = ref.read(timetableProvider).value;
+    });
     // The screen pops on success, so the offer is raised on the messenger
     // rather than through this route's context.
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -291,7 +299,8 @@ class _ImportTimetableScreenState extends ConsumerState<ImportTimetableScreen> {
     final DayGrid grid = ref.watch(dayGridProvider);
     final bool use24Hour =
         ref.watch(settingsProvider).value?.use24HourTime ?? false;
-    final TimetableData? timetable = ref.watch(timetableProvider).value;
+    final TimetableData? live = ref.watch(timetableProvider).value;
+    final TimetableData? timetable = _saving ? _addingTo : live;
     final List<Subject> subjects = timetable?.subjects ?? const <Subject>[];
     final List<ExistingSubject> existing = <ExistingSubject>[
       for (final Subject s in subjects)

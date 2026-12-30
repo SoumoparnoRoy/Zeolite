@@ -88,7 +88,85 @@ class _HeldImport extends ImportActions {
   }
 }
 
+/// Writes the class, reloads the timetable and then takes a moment to return,
+/// as the real import does while it lays the reminders down again.
+class _LandedImport extends ImportActions {
+  _LandedImport(super.core, {required this.land, required this.gate});
+
+  final void Function() land;
+  final Completer<void> gate;
+
+  @override
+  Future<void> importTimetable(
+    TimetableImportResult result, {
+    bool weighByBlocks = false,
+    Map<String, int>? into,
+  }) {
+    land();
+    return gate.future;
+  }
+}
+
 void main() {
+  testWidgets('classes just added are not called clashes before it closes',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final Completer<void> gate = Completer<void>();
+    TimetableData data = _empty;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        timetableProvider.overrideWith((Ref ref) async => data),
+        settingsProvider.overrideWith(() => _StaticSettings(_settings)),
+        importActionsProvider.overrideWith(
+          (Ref ref) => _LandedImport(
+            ref.read(actionCoreProvider),
+            gate: gate,
+            land: () {
+              data = TimetableData(
+                categories: const <ClassCategory>[],
+                subjects: const <Subject>[
+                  Subject(id: 1, name: 'GEN201', colorValue: 0),
+                ],
+                slots: <ClassSlot>[
+                  ClassSlot(
+                    id: 1,
+                    subjectId: 1,
+                    weekday: 1,
+                    startMinutes: 12 * 60 + 30,
+                    endMinutes: 13 * 60 + 20,
+                    startDate: DateTime(2026, 9),
+                  ),
+                ],
+                extras: <ExtraClass>[],
+                holidays: const <Holiday>[],
+                records: <AttendanceRecord>[],
+              );
+              ref.invalidate(timetableProvider);
+            },
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        home: const ImportTimetableScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _paste(tester, 'GEN201, Mo, 5');
+
+    await tester.tap(find.text('Add 1 to my timetable'));
+    await tester.pumpAndSettle();
+    expect(find.text('FIX THESE FIRST'), findsNothing);
+    expect(find.text('Added to GEN201'), findsNothing);
+
+    gate.completeError(StateError('disk full'));
+    await tester.pumpAndSettle();
+    // Still here after a failure, so it goes by what the timetable holds now.
+    expect(find.text('FIX THESE FIRST'), findsOneWidget);
+  });
+
   testWidgets('a double tap on Add imports once and closes one screen',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 2600);

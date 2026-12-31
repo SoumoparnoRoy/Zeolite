@@ -15,7 +15,7 @@ before you skip a lecture.
 [![Node](https://img.shields.io/badge/Server-Node%2024-5FA04E?logo=nodedotjs&logoColor=white)](server/README.md)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
-**Status:** on Google Play, version 1.1.2.
+**Status:** on Google Play, version 1.1.4.
 [Get it on Google Play](https://play.google.com/store/apps/details?id=com.soumoparno.zeolite)
 
 </div>
@@ -203,7 +203,12 @@ record of my own before this.
   refresh after a manual date or time-zone change and a widget tap mark only
   today's classes. The server began dropping the oldest unfinished Notion
   sign-in when full, instead of turning new ones away, and logging App Check on
-  Notion token refresh.
+  Notion token refresh. Version 1.1.3 (build 10) made teal the default colour
+  and moved installs still on violet, the old default, over to it once.
+- **December 2026.** Version 1.1.4 (build 11) fixed a crash on some phones when
+  the app was left within seconds of opening, or a class was marked from the
+  Today widget with the app in the background. It also stopped the import
+  screen flashing clash warnings after Add, and went live on 30 December.
 
 ## Challenges
 
